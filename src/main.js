@@ -11,18 +11,18 @@ import { centre, locate, profile, flat, loadRoute, places, S1, START } from './r
 import { Car, autopilot, finish } from './car.js';
 import { buildCar, carSurroundings } from './carmodel.js';
 import { CARS, carById } from './cars.js';
+import { Reflections } from './reflections.js';
 import { controls } from './controls.js';
 import { VIEWS, viewIndex } from './views.js';
 import { Menu, clock } from './menu.js';
 import { Sound } from './sound.js';
 import { Post } from './post.js';
 import { TIMES, timeById, useLook, look } from './times.js';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const QUALITY = {
-  low: { px: 6e5, msaa: 0, shadow: 1024, steps: 16, ao: false, plants: .4, far: 45 },
-  medium: { px: 1.2e6, msaa: 2, shadow: 2048, steps: 24, ao: true, plants: .7, far: 65 },
-  high: { px: 2.6e6, msaa: 4, shadow: 4096, steps: 32, ao: true, plants: 1, far: 90 },
+  low: { px: 6e5, mirror: false, msaa: 0, shadow: 1024, steps: 16, ao: false, plants: .4, far: 45 },
+  medium: { px: 1.2e6, mirror: true, msaa: 2, shadow: 2048, steps: 24, ao: true, plants: .7, far: 65 },
+  high: { px: 2.6e6, mirror: true, msaa: 4, shadow: 4096, steps: 32, ao: true, plants: 1, far: 90 },
 };
 const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search), canvas = $('c');
 const keep = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } /* private window */ };
@@ -55,11 +55,10 @@ function measure(raw) {
 // --- time of day
 let skyMap = null;
 function skylight() { const pm = new THREE.PMREMGenerator(renderer), dome = new THREE.Scene(); dome.add(makeSky()); skyMap?.dispose(); skyMap = pm.fromScene(dome, 0, 1, 9500); scene.environment = skyMap.texture; scene.environmentIntensity = time.ambient; pm.dispose(); dome.children[0].geometry.dispose(); dome.children[0].material.dispose(); }
-const copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D t;void main(){gl_FragColor=texelFetch(t,ivec2(gl_FragCoord.xy),0);}', depthTest: false, depthWrite: false, toneMapped: false }));
 function useTime(t) {
   time = t; keep('time', t.id); useLook(t); sun.color.copy(t.light); sun.intensity = t.power; post.relight(); skylight();
-  // Every car, parked ones included, reflects the same picture, so it is redrawn in place.
-  const fresh = carSurroundings(renderer); copy.material.uniforms.t.value = fresh.texture; renderer.setRenderTarget(reflected); copy.render(renderer); renderer.setRenderTarget(null); fresh.dispose(); shadowAt = null;
+  // Parked cars all reflect the same picture, so it is redrawn in place.
+  carSurroundings(renderer, reflected); mirror.restart(); shadowAt = null;
 }
 
 // --- car, views and actions
@@ -67,7 +66,7 @@ const status = $('load'), fail = (err) => { console.error(err); status.textConte
 const route = await loadRoute(import.meta.env.BASE_URL + 'assets/route/').catch(fail);
 // Every drive starts at Aruvankadu, and the main menu shows the car waiting there. While developing, ?s= skips the menu and starts further on.
 const HOME = START + 14, direct = import.meta.env.DEV && params.has('s'), startAt = direct ? Math.min(finish() - 50, Math.max(HOME, +params.get('s') || HOME)) : HOME;
-let type = carById(params.get('car') || keep('car')), car = new Car(startAt, -1.7, type), model, nav; const map = new RouteMap(), dial = new Dial(), reflected = carSurroundings(renderer), surroundings = reflected.texture, sound = new Sound();
+let type = carById(params.get('car') || keep('car')), car = new Car(startAt, -1.7, type), model, nav; const map = new RouteMap(), dial = new Dial(), reflected = carSurroundings(renderer), surroundings = reflected.texture, sound = new Sound(), mirror = new Reflections(renderer, scene);
 const shadow = carShadow(scene, sun, camera);
 function useCar(t) { model?.dispose(); type = car.type = t; model = buildCar(t, surroundings); scene.add(model.group); shadow.add(model.group); nav = model.screen(map.c); dial.car(t); map.last = ''; keep('car', t.id); }
 useCar(type);
@@ -97,7 +96,7 @@ addEventListener('resize', apply);
 
 // Moves the car to another part of the road and waits until the scenery there is built.
 let moving = false; const settle = async () => { stream.want(car.x, car.z); while (stream.busy) { stream.work(30); await new Promise((r) => setTimeout(r)); } shadowAt = null; };
-async function travel(s) { if (moving) return; const here = Math.abs(car.s - s) < 2 && !stream.busy; moving = true; ride = false; cine = false; ending = 0; actions.reset(s); showView(); trip = { ...trip, s: car.s, t: 0, top: 0 }; if (here) { moving = false; return; } status.textContent = 'Loading the hills…'; status.classList.remove('done'); await new Promise((r) => setTimeout(r, 50)); await settle(); moving = false; status.classList.add('done'); }
+async function travel(s) { if (moving) return; const here = Math.abs(car.s - s) < 2 && !stream.busy; moving = true; ride = false; cine = false; ending = 0; actions.reset(s); showView(); trip = { ...trip, s: car.s, t: 0, top: 0 }; if (here) { moving = false; return; } status.textContent = 'Loading the hills…'; status.classList.remove('done'); await new Promise((r) => setTimeout(r, 50)); await settle(); mirror.restart(); moving = false; status.classList.add('done'); }
 const stops = [['Aruvankadu', HOME], ['Aruvankadu bazaar', 10560], ['Velankanni church', 11500], ['Coonoor station', 15740], ...places.filter((p) => p.off < 90 && p.s > HOME + 100 && p.s < finish() - 400).map((p) => [p.name, p.s])].sort((a, b) => a[1] - b[1]);
 map.places(stops.slice(1).map(([name, s]) => ({ name, s })));
 async function begin(riding, s = HOME) { show('drive'); await travel(s); trip = { s, t: 0, top: 0, ride: riding }; underway = true; ride = riding; started = false; hint(riding ? 'ride' : 'drive'); }
@@ -139,10 +138,12 @@ function place(dt) {
   const key = Math.round(car.s / 10); if (key !== shadowAt || (stream.changed && !stream.busy)) { shadowAt = key; stream.changed = false; const p = centre(key * 10 + 34); sun.target.position.set(p.x, p.y, p.z); sun.position.copy(sun.target.position).addScaledVector(look.sunDir, 130); sun.shadow.needsUpdate = true; }
   shadow.move(car.x, car.y, car.z, look.sunDir); renderer.shadowMap.needsUpdate = true;
 }
+// Low quality keeps the simple drawn surroundings.
+function reflect() { if (!QUALITY[quality].mirror) return model.reflect(surroundings); if (menu.open === 'pause' || menu.open === 'end') return; mirror.step(model.group, stream); model.reflect(mirror.texture || surroundings); }
 function hud() { dial.show(car, parked ? 'P' : car.gear < 0 ? 'R' : String(car.gear)); if (map.show(car)) nav.needsUpdate = true; }
 let last = 0;
 function frame(now) {
-  const t = now / 1000, raw = t - (last || t), dt = Math.min(.1, raw); last = t; wind.value = t; post.fog.uniforms.base.value = car.y; input.poll(); if (menu.open === 'drive') measure(raw); simulate(dt); place(menu.open === 'pause' || menu.open === 'end' ? 0 : dt); sound.update(car, cockpit); hud(); renderer.info.reset(); post.render(t); requestAnimationFrame(frame);
+  const t = now / 1000, raw = t - (last || t), dt = Math.min(.1, raw); last = t; wind.value = t; post.fog.uniforms.base.value = car.y; input.poll(); if (menu.open === 'drive') measure(raw); simulate(dt); place(menu.open === 'pause' || menu.open === 'end' ? 0 : dt); sound.update(car, cockpit); hud(); renderer.info.reset(); post.render(t); reflect(); requestAnimationFrame(frame);
 }
 
 const manager = new THREE.LoadingManager();
@@ -154,4 +155,4 @@ try {
 } catch (err) { fail(err); }
 
 // Used by automated checks.
-window.__scene = { useTime(id) { useTime(timeById(id)); }, useCar(id) { useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };
+window.__scene = { useTime(id) { useTime(timeById(id)); }, useCar(id) { useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, mirror, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };

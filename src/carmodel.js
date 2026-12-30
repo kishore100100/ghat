@@ -41,13 +41,15 @@ function shape(car, fine = 1) {
 }
 
 // What the paint and glass reflect: the sky, a line of trees and hills, and the road.
-export function carSurroundings(renderer) {
+// Used for parked cars, and for every car on low quality. Pass an earlier result to redraw it in place.
+export function carSurroundings(renderer, into = null) {
   const s = new THREE.Scene(), c = document.createElement('canvas'); c.width = 2048; c.height = 256; const g = c.getContext('2d'); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; s.add(makeSky());
   for (const [y, h, col] of [[150, 30, '#51705a'], [176, 34, '#38532f'], [205, 40, '#1f3317']]) for (let i = 0; i < 260; i++) { const x = rnd() * 2048, r = h * (.4 + rnd() * .7) * (col === '#1f3317' && rnd() > .82 ? 1.9 : 1); g.fillStyle = col; for (const w of [-2048, 0, 2048]) { g.beginPath(); g.ellipse(x + w, y + 20, r * .75, r, 0, 0, 7); g.fill(); } } g.fillStyle = '#1f3317'; g.fillRect(0, 214, 2048, 42);
   for (let i = 0; i < 26; i++) { g.fillStyle = ['#b9b2a2', '#9fb6bd', '#c79a84', '#8f8a80'][i % 4]; g.fillRect(rnd() * 2048, 178 + rnd() * 20, 14 + rnd() * 30, 18); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const ring = new THREE.Mesh(new THREE.CylinderGeometry(100, 100, 46, 64, 1, true), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.BackSide, toneMapped: false })); ring.position.y = 19; s.add(ring);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 48), new THREE.MeshBasicMaterial({ color: 0x5b5a55, toneMapped: false })); ground.rotation.x = -Math.PI / 2; ground.position.y = -1.2; s.add(ground);
-  const pm = new THREE.PMREMGenerator(renderer), out = pm.fromScene(s, 0, .1, 9500); pm.dispose(); t.dispose(); s.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); return out;
+  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); new THREE.CubeCamera(.1, 9500, cube).update(renderer, s);
+  const pm = new THREE.PMREMGenerator(renderer), out = pm.fromCubemap(cube.texture, into); pm.dispose(); cube.dispose(); t.dispose(); s.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); return out;
 }
 
 const rect = ([x, y, w, h]) => `vec4(${(x / AW).toFixed(6)},${(y / AH).toFixed(6)},${(w / AW).toFixed(6)},${(h / AH).toFixed(6)})`;
@@ -86,6 +88,16 @@ function skin(car, U) {
       .replace('#include <normal_fragment_maps>', `vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*faceDirection;normal=normalize(abs(dt)*normal-sign(dt)*(hx*r1+hy*r2)*.0255*(gl_FrontFacing?1.:0.));`)
       .replace('#include <clearcoat_normal_fragment_begin>', 'vec3 clearcoatNormal=lens>.5?nonPerturbedNormal:normal;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=pc.rgb*pm.b*pc.a*glow;')
+      // Close to the ground the paint would really reflect the shaded road under and beside the car, and panel gaps let little light out.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        {float up=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix).y,ny=inverseTransformDirection(normal,viewMatrix).y;
+        float reach=max(vP.y,.02)*sqrt(max(0.,1.-up*up))/max(-up,.001),near=up<0.?mix(.3,1.,smoothstep(.1,1.5,reach)):1.;
+        float low=mix(1.,.45+.55*smoothstep(.1,.75,vP.y),clamp(.5-ny*.5,0.,1.)),gap=mix(1.,smoothstep(.36,.49,h0.r),.7);
+        reflectedLight.indirectDiffuse*=low*gap;reflectedLight.indirectSpecular*=near*gap;reflectedLight.directDiffuse*=mix(1.,gap,.6);
+        #ifdef USE_CLEARCOAT
+        clearcoatSpecularIndirect*=near*gap;
+        #endif
+        }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=gl_FrontFacing?max(max(bare,lens),step(pm.g,.15))*(1.-dirt*2.):0.;');
   };
   paint.customProgramCacheKey = () => 'car-paint';
@@ -150,11 +162,12 @@ export function buildCar(car, env) {
   // Soft contact shadow under the car
   const bt = text(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 14, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.9)'); gr.addColorStop(.6, 'rgba(0,0,0,.66)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2.9, (car.front + car.rear) * 1.24), new THREE.MeshBasicMaterial({ map: bt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); blob.rotation.x = -Math.PI / 2; blob.position.set(0, .025, (car.rear - car.front) / 2); root.add(blob);
-  root.traverse((m) => { if (m.isMesh && [paint, glassMat, plain, chrome, alloy, plastic, mirrorGlass].includes(m.material)) m.material.envMap = env; });
+  const shiny = [paint, glassMat, plain, chrome, alloy, plastic, mirrorGlass]; for (const m of shiny) m.envMap = env;
 
   let shown = '', lean = 0, dive = 0, rpm = 800, seated = false;
   return {
     group: root, body, car,
+    reflect(t) { if (paint.envMap !== t) for (const m of shiny) m.envMap = t; },
     // Camera positions are written for the Slavia; this fits them to the car's size.
     eye([x, y, z], sitting) { const { scale: s, at } = car.cabin; return sitting ? [x * s[0], y * s[1], z * s[2] + at[2]] : [x * k, y, z * (z < 0 ? car.front / 1.97 : car.rear / 2.571)]; },
     view(cockpit) { seated = cockpit; for (const m of outside.children) if (m.geometry !== S.geo) m.visible = !cockpit || !!m.userData.door; glass.visible = !cockpit; cab.frame.visible = cockpit; U.uSeated.value = cockpit ? 1 : 0; },
