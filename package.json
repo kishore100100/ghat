@@ -8,7 +8,7 @@
     "build": "vite build --base=./",
     "preview": "vite preview --port 5190",
     "assets": "node tools/fetch-assets.mjs",
-    "test": "node --test tests/",
+    "test": "node --test",
     "route": "node tools/build-route.mjs"
   },
   "devDependencies": {
