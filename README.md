@@ -1,8 +1,8 @@
 # Ghat
 
-## [▶ Play the game](https://kishore100100.github.io/ghat/)
+## [▶ Play the game](https://kishore-drive.netlify.app/)
 
-Runs in the browser, nothing to install: **https://kishore100100.github.io/ghat/**
+Runs in the browser, nothing to install: **https://kishore-drive.netlify.app/**
 
 Drive a crystal blue Škoda Slavia, a silver Honda City or a cherry red Maruti Alto down the real road from Aruvankadu to Coonoor (about 6 km, on NH 181 in the Nilgiris). The rest of the road, from Ooty, is in the route data and comes later.
 
