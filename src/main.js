@@ -16,6 +16,8 @@ import { VIEWS, viewIndex } from './views.js';
 import { Menu, clock } from './menu.js';
 import { Sound } from './sound.js';
 import { Post } from './post.js';
+import { TIMES, timeById, useLook, look } from './times.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const QUALITY = {
   low: { px: 6e5, msaa: 0, shadow: 1024, steps: 16, ao: false, plants: .4, far: 45 },
@@ -23,14 +25,14 @@ const QUALITY = {
   high: { px: 2.6e6, msaa: 4, shadow: 4096, steps: 32, ao: true, plants: 1, far: 90 },
 };
 const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search), canvas = $('c');
-// An early winter morning: the sun is low in the south-east, ahead of the car on the way down, with light mist in the valley.
-const look = { sunDir: new THREE.Vector3(.68, .5, .54).normalize(), shaft: new THREE.Color(1.6, 1.17, .7), mist: new THREE.Color(.19, .235, .255), air: new THREE.Color(.33, .39, .41), haze: .0009, density: .0044, exposure: 1.3 };
+const keep = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } /* private window */ };
+let time = timeById(params.get('time') || keep('time')); useLook(time);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
-const scene = new THREE.Scene(); const sky = makeSky(look.sunDir); scene.add(sky);
+const scene = new THREE.Scene(); const sky = makeSky(); scene.add(sky);
 const camera = new THREE.PerspectiveCamera(58, 1, .08, 9500);
-const sun = new THREE.DirectionalLight(new THREE.Color(1, .85, .62), 5.2); sun.castShadow = true;
+const sun = new THREE.DirectionalLight(time.light.clone(), time.power); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 260 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; sun.shadow.radius = 1.6;
 scene.add(sun, sun.target);
 const post = new Post(renderer, scene, camera, sun, look);
@@ -50,12 +52,22 @@ function measure(raw) {
   stats.slow = stats.fps < 26 ? stats.slow + 1 : 0; if (choice === 'auto' && stats.slow >= 3 && quality !== 'low') { quality = quality === 'high' ? 'medium' : 'low'; stats.slow = 0; apply(); }
 }
 
+// --- time of day
+let skyMap = null;
+function skylight() { const pm = new THREE.PMREMGenerator(renderer), dome = new THREE.Scene(); dome.add(makeSky()); skyMap?.dispose(); skyMap = pm.fromScene(dome, 0, 1, 9500); scene.environment = skyMap.texture; scene.environmentIntensity = time.ambient; pm.dispose(); dome.children[0].geometry.dispose(); dome.children[0].material.dispose(); }
+const copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D t;void main(){gl_FragColor=texelFetch(t,ivec2(gl_FragCoord.xy),0);}', depthTest: false, depthWrite: false, toneMapped: false }));
+function useTime(t) {
+  time = t; keep('time', t.id); useLook(t); sun.color.copy(t.light); sun.intensity = t.power; post.relight(); skylight();
+  // Every car, parked ones included, reflects the same picture, so it is redrawn in place.
+  const fresh = carSurroundings(renderer); copy.material.uniforms.t.value = fresh.texture; renderer.setRenderTarget(reflected); copy.render(renderer); renderer.setRenderTarget(null); fresh.dispose(); shadowAt = null;
+}
+
 // --- car, views and actions
 const status = $('load'), fail = (err) => { console.error(err); status.textContent = 'The scene could not load. Check the browser console for details.'; throw err; };
 const route = await loadRoute(import.meta.env.BASE_URL + 'assets/route/').catch(fail);
 // Every drive starts at Aruvankadu, and the main menu shows the car waiting there. While developing, ?s= skips the menu and starts further on.
-const HOME = START + 14, direct = import.meta.env.DEV && params.has('s'), startAt = direct ? Math.min(finish() - 50, Math.max(HOME, +params.get('s') || HOME)) : HOME, keep = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } /* private window */ };
-let type = carById(params.get('car') || keep('car')), car = new Car(startAt, -1.7, type), model, nav; const map = new RouteMap(), dial = new Dial(), surroundings = carSurroundings(renderer, look.sunDir), sound = new Sound();
+const HOME = START + 14, direct = import.meta.env.DEV && params.has('s'), startAt = direct ? Math.min(finish() - 50, Math.max(HOME, +params.get('s') || HOME)) : HOME;
+let type = carById(params.get('car') || keep('car')), car = new Car(startAt, -1.7, type), model, nav; const map = new RouteMap(), dial = new Dial(), reflected = carSurroundings(renderer), surroundings = reflected.texture, sound = new Sound();
 const shadow = carShadow(scene, sun, camera);
 function useCar(t) { model?.dispose(); type = car.type = t; model = buildCar(t, surroundings); scene.add(model.group); shadow.add(model.group); nav = model.screen(map.c); dial.car(t); map.last = ''; keep('car', t.id); }
 useCar(type);
@@ -74,6 +86,7 @@ let hintOff = 0; const hint = (k) => { $('hint').innerHTML = HINT[k]; $('hint').
 function show(name) { menu.show(name); input.release(); dragging = false; sound.set(sound.on, name !== 'drive'); }
 $('view').addEventListener('change', (e) => { actions.view(+e.target.value); });
 for (const c of CARS) { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'car', value: c.id, checked: c === type }), s = document.createElement('i'), n = document.createElement('b'), i = document.createElement('small'); s.style.background = c.swatch; n.textContent = c.name; i.textContent = `${c.ps} PS, ${c.M.toLocaleString('en-IN')} kg`; l.append(r, s, n, i); $('cars').append(l); r.addEventListener('change', () => { useCar(c); car.reset(); showView(); }); }
+for (const t of TIMES) { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'time', value: t.id, checked: t === time }), s = document.createElement('i'), n = document.createElement('b'), i = document.createElement('small'); s.style.background = t.swatch; n.textContent = t.name; i.textContent = t.note; l.append(r, s, n, i); $('times').append(l); r.addEventListener('change', () => useTime(t)); }
 $('sound').addEventListener('change', (e) => { sound.start(); actions.sound(e.target.value === 'on'); });
 for (const [id, f] of [['cam', () => actions.view()], ['stop', actions.pause]]) $(id).addEventListener('click', (e) => { e.currentTarget.blur(); f(); });
 $('quality').addEventListener('change', (e) => { choice = e.target.value; if (choice !== 'auto') quality = choice; stats.slow = 0; apply(); });
@@ -135,10 +148,10 @@ function frame(now) {
 const manager = new THREE.LoadingManager();
 try {
   const [far, forest] = await Promise.all([fetch(import.meta.env.BASE_URL + 'assets/route/far.bin').then((r) => { if (!r.ok) throw new Error('Could not load far.bin'); return r.arrayBuffer(); }), makeForest(manager)]);
-  const pm = new THREE.PMREMGenerator(renderer), dome = new THREE.Scene(); dome.add(makeSky(look.sunDir)); scene.environment = pm.fromScene(dome, 0, 1, 9500).texture; scene.environmentIntensity = 1.45; pm.dispose();
+  skylight();
   const land = makeLandscape(route.far, far); scene.add(land.land, ...land.homes); near.value.set(car.x, car.z);
   const world = makeWorld(); stream = new Stream(scene, world, forest, makeVillage(), makeRoadside(world.tar, surroundings), land); await settle(); apply(); if (direct) { show('drive'); hint('drive'); } else show('menu'); requestAnimationFrame(frame); setTimeout(() => { status.classList.add('done'); }, 600);
 } catch (err) { fail(err); }
 
 // Used by automated checks.
-window.__scene = { useCar(id) { useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };
+window.__scene = { useTime(id) { useTime(timeById(id)); }, useCar(id) { useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };

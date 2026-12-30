@@ -2,18 +2,22 @@
 import * as THREE from 'three';
 import { houses, noise, rng } from './road.js';
 import { NOISE_GLSL } from './world.js';
+import { skyLook } from './times.js';
 
 export const near = { value: new THREE.Vector2(1e9, 1e9) }; // where the car is: detailed scenery replaces the far landscape around it
 const HOLE = 198, V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const SQUARE = 240, FAR = 1100;
 
-export function makeSky(sunDir) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(8800, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { sun: { value: sunDir } },
+export function makeSky() {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(8800, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: skyLook,
     vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 vD;uniform vec3 sun;${NOISE_GLSL}
+    fragmentShader: `varying vec3 vD;uniform vec3 sun,low,high,glow,halo,shade,lit,edge;uniform float band,wisp;uniform vec2 cover;${NOISE_GLSL}
       float cl(vec2 p){float a=0.,k=.5;for(int i=0;i<5;i++){a+=vn(p)*k;p=mat2(.8,.6,-.6,.8)*p*2.07+3.1;k*=.5;}return a;}
-      void main(){vec3 d=normalize(vD);float h=max(d.y,0.);float s=max(dot(d,sun),0.);vec3 c=mix(vec3(.62,.68,.7),vec3(.16,.34,.62),pow(h,.6));c=mix(c,vec3(1.05,.86,.6),pow(s,4.)*.6*(1.-h*.5));c+=vec3(1.,.8,.52)*(pow(s,28.)*.5+pow(s,900.)*14.);
-        if(d.y>.015){vec2 p=d.xz/(d.y+.16);float n=cl(p*1.5+4.),e=cl((p+sun.xz*.09)*1.5+4.),a=smoothstep(.54,.7,n)*smoothstep(.015,.12,d.y);vec3 w=mix(vec3(.4,.43,.47),mix(vec3(.86,.84,.8),vec3(1.5,1.24,.9),pow(s,3.)),clamp(.55+(n-e)*4.5,0.,1.));c=mix(c,w,a*.6);c=mix(c,vec3(.72,.72,.7),smoothstep(.45,.8,cl(p*vec2(.5,2.6)+20.))*.16*smoothstep(.05,.3,d.y));}
+      void main(){vec3 d=normalize(vD);float h=max(d.y,0.);float s=max(dot(d,sun),0.);vec3 c=mix(low,high,pow(h,.6));
+        // Towards evening the sky warms along the horizon, most of all on the sun's side.
+        float w0=dot(normalize(d.xz+1e-5),normalize(sun.xz))*.5+.5;c=mix(c,mix(vec3(.74,.62,.6),vec3(1.45,.88,.4),w0),band*pow(1.-h,9.)*(.3+.6*w0*w0));
+        c=mix(c,glow,pow(s,4.)*.6*(1.-h*.5));c+=halo*(pow(s,28.)*.5+pow(s,900.)*14.);
+        if(d.y>.015){vec2 p=d.xz/(d.y+.16);float n=cl(p*1.5+4.),e=cl((p+sun.xz*.09)*1.5+4.),a=smoothstep(cover.x,cover.y,n)*smoothstep(.015,.12,d.y);vec3 w=mix(shade,mix(lit,edge,pow(s,3.)),clamp(.55+(n-e)*4.5,0.,1.));c=mix(c,w,a*.6);c=mix(c,vec3(.72,.72,.7),smoothstep(.45,.8,cl(p*vec2(.5,2.6)+20.))*wisp*smoothstep(.05,.3,d.y));}
         c=mix(c,vec3(.2,.24,.16),smoothstep(0.,-.12,d.y));gl_FragColor=vec4(c,1.);}` }));
   m.frustumCulled = false; m.renderOrder = -10; return m;
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { S1, HALF, centre, profile, place, ground, walled, wallTop, flat, gap, built, section, START, noise, fbm, rng, places, landAt, nearHouse } from './road.js';
+import { dry } from './times.js';
 
 const loader = new THREE.TextureLoader();
 export function tex(name, srgb = false) {
@@ -32,7 +33,7 @@ function patch(mat, uniforms, edit) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aX;varying vec2 vX;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvX=aX;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vX;${Object.keys(uniforms).map((k) => `uniform sampler2D ${k};`).join('')}${NOISE_GLSL}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vX;${Object.keys(uniforms).map((k) => `uniform ${uniforms[k] === dry ? "float" : "sampler2D"} ${k};`).join('')}${NOISE_GLSL}`);
     edit(sh);
   };
   const key = edit.toString(); mat.customProgramCacheKey = () => key; return mat;
@@ -72,13 +73,13 @@ export function makeWorld() {
           mapN=mix(mapN,mix(texture2D(mossN,vMapUv*1.35).xyz*2.-1.,texture2D(normalMap,vNormalMapUv).xyz*2.-1.,litter),earth);normal=normalize(tbn*mapN);`);
     });
   const rm = patch(new THREE.MeshStandardMaterial({ map: tex('asphalt_02_diff', true), normalMap: tex('asphalt_02_nor'), roughnessMap: tex('asphalt_02_rough'), envMapIntensity: 1 }),
-    { leafD: { value: leafD } }, (sh) => {
+    { leafD: { value: leafD }, uDry: dry }, (sh) => {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <map_fragment>', `
           float d=vX.x,s=vX.y,ad=abs(d);
           float big=fb(vec2(d*.35,s*.12)),fine=vn(vec2(d,s)*9.);
           float track=exp(-pow((ad-.95)/.32,2.))+exp(-pow((ad-2.45)/.32,2.));
-          float damp=big+track*.05+smoothstep(2.2,3.3,ad)*.05+(fb(vec2(d*1.4,s*.45)+31.)-.5)*.3;float wet=smoothstep(.6,.8,damp),pud=smoothstep(.77,.83,damp+(fine-.5)*.04);vec2 pc=floor(vec2(d*.42+20.,s*.13)),pf=fract(vec2(d*.42+20.,s*.13));float ph=h21(pc),mend=step(.86,ph)*smoothstep(.0,.03,pf.x-.08)*smoothstep(.0,.03,.92-pf.x)*smoothstep(0.,.02,pf.y-.1-ph*.2)*smoothstep(0.,.02,.85-pf.y);
+          float damp=big+track*.05+smoothstep(2.2,3.3,ad)*.05+(fb(vec2(d*1.4,s*.45)+31.)-.5)*.3-uDry;float wet=smoothstep(.6,.8,damp),pud=smoothstep(.77,.83,damp+(fine-.5)*.04);vec2 pc=floor(vec2(d*.42+20.,s*.13)),pf=fract(vec2(d*.42+20.,s*.13));float ph=h21(pc),mend=step(.86,ph)*smoothstep(.0,.03,pf.x-.08)*smoothstep(.0,.03,.92-pf.x)*smoothstep(0.,.02,pf.y-.1-ph*.2)*smoothstep(0.,.02,.85-pf.y);
           vec3 tar=texture2D(map,vMapUv).rgb*vec3(1.02,1.,.97)*mix(1.1+track*.08,.5,wet);tar*=mix(1.,.72,mend);
           tar*=.8+.4*fb(vec2(d*1.3,s*.5));
           float wear=smoothstep(.34,.6,fb(vec2(d*7.,s*3.))+.04)*(.35+.65*smoothstep(.4,.55,vn(vec2(s*.03,sign(d)*7.))));

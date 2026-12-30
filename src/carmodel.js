@@ -41,13 +41,13 @@ function shape(car, fine = 1) {
 }
 
 // What the paint and glass reflect: the sky, a line of trees and hills, and the road.
-export function carSurroundings(renderer, sunDir) {
-  const s = new THREE.Scene(), c = document.createElement('canvas'); c.width = 2048; c.height = 256; const g = c.getContext('2d'); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; s.add(makeSky(sunDir));
+export function carSurroundings(renderer) {
+  const s = new THREE.Scene(), c = document.createElement('canvas'); c.width = 2048; c.height = 256; const g = c.getContext('2d'); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; s.add(makeSky());
   for (const [y, h, col] of [[150, 30, '#51705a'], [176, 34, '#38532f'], [205, 40, '#1f3317']]) for (let i = 0; i < 260; i++) { const x = rnd() * 2048, r = h * (.4 + rnd() * .7) * (col === '#1f3317' && rnd() > .82 ? 1.9 : 1); g.fillStyle = col; for (const w of [-2048, 0, 2048]) { g.beginPath(); g.ellipse(x + w, y + 20, r * .75, r, 0, 0, 7); g.fill(); } } g.fillStyle = '#1f3317'; g.fillRect(0, 214, 2048, 42);
   for (let i = 0; i < 26; i++) { g.fillStyle = ['#b9b2a2', '#9fb6bd', '#c79a84', '#8f8a80'][i % 4]; g.fillRect(rnd() * 2048, 178 + rnd() * 20, 14 + rnd() * 30, 18); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const ring = new THREE.Mesh(new THREE.CylinderGeometry(100, 100, 46, 64, 1, true), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.BackSide, toneMapped: false })); ring.position.y = 19; s.add(ring);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 48), new THREE.MeshBasicMaterial({ color: 0x5b5a55, toneMapped: false })); ground.rotation.x = -Math.PI / 2; ground.position.y = -1.2; s.add(ground);
-  const pm = new THREE.PMREMGenerator(renderer), out = pm.fromScene(s, 0, .1, 9500).texture; pm.dispose(); return out;
+  const pm = new THREE.PMREMGenerator(renderer), out = pm.fromScene(s, 0, .1, 9500); pm.dispose(); t.dispose(); s.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); return out;
 }
 
 const rect = ([x, y, w, h]) => `vec4(${(x / AW).toFixed(6)},${(y / AH).toFixed(6)},${(w / AW).toFixed(6)},${(h / AH).toFixed(6)})`;

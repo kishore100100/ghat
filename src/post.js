@@ -55,6 +55,8 @@ export class Post {
         c+=(fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)*.018;gl_FragColor=vec4(c,1.);}`);
     this.q = new FullScreenQuad(); this.rts = [];
   }
+  // The colours are shared with the shaders; the plain numbers have to be passed on.
+  relight() { const F = this.fog.uniforms, l = this.look; F.dens.value = l.density; F.haze.value = l.haze; this.final.uniforms.expo.value = l.exposure; }
   resize(w, h, o) {
     this.rts.forEach((r) => r.dispose()); this.rts = [];
     const rt = (x, y, opt = {}) => { const r = new THREE.WebGLRenderTarget(Math.max(1, x | 0), Math.max(1, y | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...opt }); this.rts.push(r); return r; };
