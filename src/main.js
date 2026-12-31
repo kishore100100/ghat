@@ -80,7 +80,7 @@ const actions = {
   sound(on = !sound.on) { sound.set(on); $('sound').value = on ? 'on' : 'off'; }, menu: () => menu.shown || moving, nav: (m) => menu.nav(m), pause() { if (menu.open === 'drive' && !moving && !ending) { $('pInfo').textContent = `${((car.s - trip.s) / 1000).toFixed(1)} km driven in ${clock(trip.t)}, ${(Math.max(0, finish() - car.s) / 1000).toFixed(1)} km to Coonoor`; show('pause'); } }, horn(v) { sound.horn(v); },
 };
 const input = controls(actions); showView();
-const HINT = { drive: '<span class="mouse"><b>Arrow keys or WASD</b> to drive, <b>C</b> for cameras, <b>Esc</b> for the menu. Drag to look around.</span><span class="touch">Hold Go to drive. Drag to look around.</span>', ride: 'Riding along. Steer, brake or accelerate to take over.' };
+const HINT = { drive: '<span class="mouse"><b>Arrow keys or WASD</b> to drive, <b>C</b> for cameras, <b>Esc</b> for the menu. Drag to look around.</span><span class="touch">Hold <b>Gas</b> to drive. Slide your thumb on the left pad to steer.</span>', ride: 'Riding along. Steer, brake or accelerate to take over.' };
 let hintOff = 0; const hint = (k) => { $('hint').innerHTML = HINT[k]; $('hint').classList.remove('gone'); clearTimeout(hintOff); hintOff = setTimeout(() => $('hint').classList.add('gone'), 9000); };
 function show(name) { menu.show(name); input.release(); dragging = false; sound.set(sound.on, name !== 'drive'); }
 $('view').addEventListener('change', (e) => { actions.view(+e.target.value); });

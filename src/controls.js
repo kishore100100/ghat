@@ -1,16 +1,27 @@
 // Keyboard, touch and gamepad input, gathered into one set of pedals and a steering value.
 // While a menu is open (actions.menu() is true) keys and buttons go to the menu instead of the car.
+// Steering for a thumb this far from the middle of the pad (1 is the edge): gentle near the middle, full at the edge.
+export const slide = (x) => { const a = Math.min(1, Math.abs(x)); return a < .12 ? 0 : Math.sign(x) * ((a - .12) / .88) ** 1.35; };
 export function controls(actions) {
-  const keys = {}, touch = { left: 0, right: 0, gas: 0, brake: 0 }; let held = [], fresh = [], stickHeld = '';
+  const keys = {}, touch = { steer: 0, gas: 0, brake: 0, used: false }; let held = [], fresh = [], stickHeld = '';
   const drive = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
   addEventListener('keydown', (e) => { if (actions.menu() || e.ctrlKey || e.metaKey || e.altKey) return; if (drive.has(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = 1; if (e.code === 'Escape' || e.code === 'KeyP') e.stopImmediatePropagation(); /* or the menu would close again on the same key */ const n = /^(?:Digit|Numpad)([1-8])$/.exec(e.code); if (n) return actions.view(n[1] - 1); ({ KeyC: () => actions.view(), KeyR: actions.reset, KeyM: actions.sound, Escape: actions.pause, KeyP: actions.pause, KeyH: () => actions.horn(true) })[e.code]?.(); });
   addEventListener('keyup', (e) => { keys[e.code] = 0; if (e.code === 'KeyH') actions.horn(false); });
-  const release = () => { for (const k in keys) keys[k] = 0; for (const k in touch) touch[k] = 0; actions.horn(false); };
+  const release = () => { for (const k in keys) keys[k] = 0; letGo(); actions.horn(false); };
   addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-  document.querySelectorAll('[data-pad]').forEach((b) => {
-    const k = b.dataset.pad, set = (v) => (e) => { e.preventDefault(); touch[k] = v; if (v) b.setPointerCapture(e.pointerId); };
-    b.addEventListener('pointerdown', set(1)); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, set(0)); b.addEventListener('contextmenu', (e) => e.preventDefault());
-  });
+  // Touch: every finger is followed on its own, so steering and pedals work together.
+  const dpad = document.getElementById('dpad'), knob = dpad.querySelector('i'), pedals = document.getElementById('pedals'), [stop, go] = pedals.children, feet = new Map(); let thumb = null;
+  const steerTo = (x) => { touch.steer = slide(x); knob.style.transform = x ? `translateX(${Math.max(-1, Math.min(1, x)) * 46}px)` : ''; dpad.classList.toggle('l', touch.steer < 0); dpad.classList.toggle('r', touch.steer > 0); };
+  const turn = (e) => { const r = dpad.getBoundingClientRect(); steerTo((e.clientX - r.left - r.width / 2) / (r.width * .36)); };
+  const press = () => { const on = new Set(feet.values()); touch.gas = +on.has(go); touch.brake = +on.has(stop); go.classList.toggle('on', !!touch.gas); stop.classList.toggle('on', !!touch.brake); };
+  const foot = (e) => { const x = (stop.getBoundingClientRect().right + go.getBoundingClientRect().left) / 2; feet.set(e.pointerId, e.clientX < x ? stop : go); press(); };
+  function letGo() { thumb = null; feet.clear(); steerTo(0); press(); }
+  const follow = (el, down, move, up) => {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); down(e); }); el.addEventListener('pointermove', move); el.addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
+  };
+  follow(dpad, (e) => { thumb = e.pointerId; touch.used = true; turn(e); }, (e) => { if (e.pointerId === thumb) turn(e); }, (e) => { if (e.pointerId === thumb) { thumb = null; steerTo(0); } });
+  follow(pedals, foot, (e) => { if (feet.has(e.pointerId)) foot(e); }, (e) => { feet.delete(e.pointerId); press(); });
   const pad = () => [...(navigator.getGamepads?.() || [])].find((g) => g?.connected && g.mapping === 'standard');
   return {
     release,
@@ -24,7 +35,8 @@ export function controls(actions) {
     },
     read() {
       const on = (...c) => c.some((k) => keys[k]) ? 1 : 0;
-      const o = { throttle: Math.max(on('KeyW', 'ArrowUp'), touch.gas), brake: Math.max(on('KeyS', 'ArrowDown'), touch.brake), steer: Math.max(on('KeyD', 'ArrowRight'), touch.right) - Math.max(on('KeyA', 'ArrowLeft'), touch.left), hand: !!on('Space'), analog: false };
+      const o = { throttle: Math.max(on('KeyW', 'ArrowUp'), touch.gas), brake: Math.max(on('KeyS', 'ArrowDown'), touch.brake), steer: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), hand: !!on('Space'), analog: false };
+      if (touch.used && !o.steer) { o.steer = touch.steer; o.analog = true; }
       const p = pad();
       if (p) {
         const x = p.axes[0], b = p.buttons; if (Math.abs(x) > .1) { o.steer = Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; o.analog = true; }

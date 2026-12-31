@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="ghat-version" content="2026-12-30">
+<meta name="ghat-version" content="2026-12-31">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Ghat</title>
 <meta name="description" content="Drive the real mountain road from Aruvankadu to Coonoor in the Nilgiri hills, in your browser.">
@@ -21,8 +21,8 @@
   <svg viewBox="0 0 200 200"><g id="dial"></g><path id="needle" d="M100 100m-1.8 -44l1.8 -34l1.8 34z"/></svg>
   <span id="gear">P</span><span id="kmh">0</span><span id="unit">km/h</span>
 </div>
-<div id="padL" class="hud pads"><button data-pad="left" aria-label="Steer left">Left</button><button data-pad="right" aria-label="Steer right">Right</button></div>
-<div id="padR" class="hud pads"><button data-pad="brake">Brake</button><button data-pad="gas">Go</button></div>
+<div id="dpad" class="hud pads" role="group" aria-label="Steering pad"><svg viewBox="0 0 160 160" aria-hidden="true"><path class="l" d="M66 54V106H40L12 80L40 54Z"/><path class="r" d="M94 54V106H120L148 80L120 54Z"/></svg><i></i></div>
+<div id="pedals" class="hud pads"><button id="brake" tabindex="-1"><span>Brake</span></button><button id="gas" tabindex="-1"><span>Gas</span></button></div>
 
 <section id="menu" class="screen" aria-labelledby="hMenu">
   <header><h1 id="hMenu">Ghat</h1><p>Aruvankadu to Coonoor, 6 km through the Nilgiri hills</p></header>
@@ -43,7 +43,7 @@
 </section>
 
 <div id="settings" class="panel" role="group" aria-label="Settings"><h3>Settings</h3><label>Camera<select id="view"></select></label><label>Graphics<select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Sound<select id="sound"><option value="on">On</option><option value="off">Off</option></select></label></div>
-<div id="controls" class="panel" role="group" aria-label="Controls"><h3>Controls</h3><dl class="mouse"><dt>Arrows or WASD</dt><dd>Drive</dd><dt>Space</dt><dd>Handbrake</dd><dt>C, or 1 to 8</dt><dd>Camera</dd><dt>Mouse drag</dt><dd>Look around</dd><dt>H</dt><dd>Horn</dd><dt>R</dt><dd>Put car back on the road</dd><dt>M</dt><dd>Sound</dd><dt>Esc</dt><dd>Pause</dd></dl><p class="touch">Hold Go to drive and Brake to slow down or reverse. Steer with Left and Right. Drag the picture to look around.</p></div>
+<div id="controls" class="panel" role="group" aria-label="Controls"><h3>Controls</h3><dl class="mouse"><dt>Arrows or WASD</dt><dd>Drive</dd><dt>Space</dt><dd>Handbrake</dd><dt>C, or 1 to 8</dt><dd>Camera</dd><dt>Mouse drag</dt><dd>Look around</dd><dt>H</dt><dd>Horn</dd><dt>R</dt><dd>Put car back on the road</dd><dt>M</dt><dd>Sound</dd><dt>Esc</dt><dd>Pause</dd></dl><p class="touch">Slide your left thumb on the round pad to steer: a little for gentle bends, to the edge for hairpins. Hold Gas to go. Hold Brake to slow down, and keep holding to reverse. Drag the picture to look around.</p></div>
 
 <div id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps Foundation</a>, <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">© ESA WorldCover 2021</a></div>
 <div id="load" role="status">Loading the hills…</div>
