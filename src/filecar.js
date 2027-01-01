@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+// Pictures inside the file are opened as ordinary images, because private pages block the loader's usual way.
+const loader = () => new GLTFLoader().register((p) => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'plain-images' }; });
 const files = new Map();
-export const loadCarFile = (url) => { if (!files.has(url)) files.set(url, new GLTFLoader().loadAsync(url).then((g) => g.scene, (e) => { files.delete(url); throw e; })); return files.get(url); };
+export const loadCarFile = (url) => { if (!files.has(url)) files.set(url, loader().loadAsync(url).then((g) => g.scene, (e) => { files.delete(url); throw e; })); return files.get(url); };
 
 export function fileCar(car, scene, env) {
   const root = new THREE.Group(), body = new THREE.Group(), part = {}, mats = new Map(), lamps = []; root.add(body);

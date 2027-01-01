@@ -1,8 +1,8 @@
 // Needs: npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
-// node tools/convert-jeep.mjs raw.glb private/jeep/jeep.gltf 1 1024   and   node tools/convert-jeep.mjs raw.glb private/jeep-lite/jeep.gltf .3 512
+// node tools/convert-jeep.mjs raw.glb private/jeep.glb 1 1024   and   node tools/convert-jeep.mjs raw.glb private/jeep-lite.glb .3 512
 // Turns the downloaded Jeep into the game's form: facing -z, balance point at 0, wheels and steering wheel as their own parts, few materials.
 import { NodeIO, Document } from '@gltf-transform/core'; import { ALL_EXTENSIONS, KHRMaterialsClearcoat } from '@gltf-transform/extensions';
-import { prune, dedup, join, weld, simplify, textureCompress, quantize } from '@gltf-transform/functions'; import { MeshoptSimplifier } from 'meshoptimizer'; import sharp from 'sharp'; import { mkdirSync } from 'node:fs'; import { dirname } from 'node:path';
+import { prune, dedup, join, weld, simplify, textureCompress, quantize } from '@gltf-transform/functions'; import { MeshoptSimplifier } from 'meshoptimizer'; import sharp from 'sharp';
 await MeshoptSimplifier.ready;
 const [, , src, out, ratio, tex] = process.argv, io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(src), R = doc.getRoot(), scene = R.listScenes()[0], buf = R.listBuffers()[0], MID = .125, UP = .031, WHEEL = new Set(['tyre', 'disk', 'bolt', 'silver', 'material_64', 'badge', 'calliper']);
@@ -47,4 +47,4 @@ console.log('hubs', JSON.stringify(hub), 'steer', steer, 'materials', mats.size)
 const { joinPrimitives } = await import('@gltf-transform/functions'); for (const mesh of R.listMeshes()) { const by = new Map(); for (const p of mesh.listPrimitives()) (by.get(p.getMaterial()) || by.set(p.getMaterial(), []).get(p.getMaterial())).push(p); for (const [, l] of by) if (l.length > 1) { const j = joinPrimitives(l); for (const p of l) { mesh.removePrimitive(p); p.dispose(); } mesh.addPrimitive(j); } }
 await doc.transform(weld(), ...(+ratio < 1 ? [simplify({ simplifier: MeshoptSimplifier, ratio: +ratio, error: .0012 })] : []), prune({ keepAttributes: false, keepExtras: true }), dedup(), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+tex, +tex], quality: 86 }), quantize({ quantizePosition: 15 }));
 let tris = 0, draws = 0; for (const n of R.listNodes()) { const t = n.getMesh()?.listPrimitives().reduce((s, p) => s + p.getIndices().getCount() / 3, 0) || 0; tris += t; draws += n.getMesh()?.listPrimitives().length || 0; } console.log(out, 'triangles', tris, 'draws', draws, R.listNodes().map((n) => n.getName()).join(' '));
-R.listTextures().forEach((t, i) => t.setURI(`t${i}.webp`)); buf.setURI('jeep.bin'); mkdirSync(dirname(out), { recursive: true }); await io.write(out, doc);
+await io.write(out, doc);

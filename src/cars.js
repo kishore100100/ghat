@@ -60,7 +60,7 @@ export const CARS = [
 // Cars read from a model file (see filecar.js). The Jeep's file may not be passed on, so it stays out of the repository and the car is only offered while developing and in the private build (npm run private).
 export const FILE_CARS = [
   {
-    id: 'jeep', name: 'Jeep Wrangler', swatch: '#c4161c', file: 'private/jeep/jeep.gltf', lite: 'private/jeep-lite/jeep.gltf',
+    id: 'jeep', name: 'Jeep Wrangler', swatch: '#c4161c', file: 'private/jeep.glb', lite: 'private/jeep-lite.glb',
     M: 2310, IZ: 4300, LF: 1.508, LR: 1.507, WR: .415, halfW: .94, front: 2.276, rear: 2.54, track: .793,
     gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.53, final: 4.1, idle: 750, redline: 5800, torque: (r) => 520 * (r < 3200 ? 1 : 1 - (r - 3200) / 6200), cylinders: 4, air: 1.05,
     ps: 380, eyes: { driver: [-.385, 1.6, .36], bonnet: [0, 1.62, -.62], bumper: [0, .78, -2.5] },
