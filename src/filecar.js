@@ -3,10 +3,9 @@
 // Each part's extras.hub is the point it turns about. The nose points to -z and 0 is the balance point.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const files = new Map();
-export const loadCarFile = (url) => { if (!files.has(url)) files.set(url, new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((g) => g.scene, (e) => { files.delete(url); throw e; })); return files.get(url); };
+export const loadCarFile = (url) => { if (!files.has(url)) files.set(url, new GLTFLoader().loadAsync(url).then((g) => g.scene, (e) => { files.delete(url); throw e; })); return files.get(url); };
 
 export function fileCar(car, scene, env) {
   const root = new THREE.Group(), body = new THREE.Group(), part = {}, mats = new Map(), lamps = []; root.add(body);

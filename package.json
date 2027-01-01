@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5190 --strictPort",
     "build": "vite build --base=./",
+    "private": "VITE_PRIVATE=1 vite build --base=./ --outDir private/site && node tools/private-site.mjs",
     "preview": "vite preview --port 5190",
     "assets": "node tools/fetch-assets.mjs",
     "test": "node --test",

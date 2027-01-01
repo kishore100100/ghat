@@ -57,14 +57,14 @@ export const CARS = [
     handles: [[.33, .815], [1.0, .84]], chromeHandles: false, mirror: [.8, .985, -.42], fin: null, cabin: { scale: [.84, .985, .84], at: [0, 0, -.11], seat: 0x45433f }, wheel: 'cover', plates: [[-1.632, .53], [.745]], words: [['ALTO', .42, .99, .15, .032]], wipers: -.74,
   },
 ];
-// Cars read from a model file (see filecar.js). The Jeep's file may not be passed on, so it stays out of the repository and the car is only offered while developing.
+// Cars read from a model file (see filecar.js). The Jeep's file may not be passed on, so it stays out of the repository and the car is only offered while developing and in the private build (npm run private).
 export const FILE_CARS = [
   {
-    id: 'jeep', name: 'Jeep Wrangler', swatch: '#c4161c', file: 'private/jeep.glb', lite: 'private/jeep-lite.glb',
+    id: 'jeep', name: 'Jeep Wrangler', swatch: '#c4161c', file: 'private/jeep/jeep.gltf', lite: 'private/jeep-lite/jeep.gltf',
     M: 2310, IZ: 4300, LF: 1.508, LR: 1.507, WR: .415, halfW: .94, front: 2.276, rear: 2.54, track: .793,
     gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], reverse: 3.53, final: 4.1, idle: 750, redline: 5800, torque: (r) => 520 * (r < 3200 ? 1 : 1 - (r - 3200) / 6200), cylinders: 4, air: 1.05,
     ps: 380, eyes: { driver: [-.385, 1.6, .36], bonnet: [0, 1.62, -.62], bumper: [0, .78, -2.5] },
   },
 ];
-if (import.meta.env?.DEV) CARS.push(...FILE_CARS);
+if (import.meta.env?.DEV || import.meta.env?.VITE_PRIVATE) CARS.push(...FILE_CARS);
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS[0];
