@@ -11,6 +11,7 @@ import { centre, locate, profile, flat, loadRoute, places, S1, START } from './r
 import { Car, autopilot, finish } from './car.js';
 import { buildCar, carSurroundings } from './carmodel.js';
 import { CARS, carById } from './cars.js';
+import { fileCar, loadCarFile } from './filecar.js';
 import { Reflections } from './reflections.js';
 import { controls } from './controls.js';
 import { VIEWS, viewIndex } from './views.js';
@@ -68,11 +69,17 @@ const route = await loadRoute(import.meta.env.BASE_URL + 'assets/route/').catch(
 const HOME = START + 14, direct = import.meta.env.DEV && params.has('s'), startAt = direct ? Math.min(finish() - 50, Math.max(HOME, +params.get('s') || HOME)) : HOME;
 let type = carById(params.get('car') || keep('car')), car = new Car(startAt, -1.7, type), model, nav; const map = new RouteMap(), dial = new Dial(), reflected = carSurroundings(renderer), surroundings = reflected.texture, sound = new Sound(), mirror = new Reflections(renderer, scene);
 const shadow = carShadow(scene, sun, camera);
-function useCar(t) { model?.dispose(); type = car.type = t; model = buildCar(t, surroundings); scene.add(model.group); shadow.add(model.group); nav = model.screen(map.c); dial.car(t); map.last = ''; keep('car', t.id); }
-useCar(type);
+// A car that comes from a file is shown as soon as it has loaded; until then the current one stays.
+let wanted = null;
+async function useCar(t) {
+  wanted = t; if (!t.file) return putCar(t, buildCar(t, surroundings));
+  try { const g = await loadCarFile(import.meta.env.BASE_URL + (quality === 'low' ? t.lite : t.file)); if (wanted === t) putCar(t, fileCar(t, g, surroundings)); } catch (e) { console.error(e); if (!model) { wanted = CARS[0]; putCar(CARS[0], buildCar(CARS[0], surroundings)); } }
+}
+function putCar(t, m) { model?.dispose(); type = car.type = t; model = m; scene.add(model.group); shadow.add(model.group); nav = model.screen(map.c); dial.car(t); map.last = ''; keep('car', t.id); }
+await useCar(type);
 let at = viewIndex(params.get('view') || keep('view') || 'chase'), view = VIEWS[at], cockpit = !!view.inside, ride = false, lookX = 0, lookY = 0, dragging = false, ending = 0, follow = car.a, started = false, parked = true, cine = !direct, trip = { s: startAt, t: 0, top: 0, ride: false }, underway = direct; // parked: handbrake on until the player touches a control
 // The dashboard dial shows the speed in the driver's view, so the on-screen one is only for the outside view.
-const showView = () => { model.view(cockpit && !cine); $('speed').hidden = cockpit; $('view').value = at; };
+const showView = () => { model.view(cockpit && !cine); $('speed').hidden = cockpit && model.dials !== false; $('view').value = at; };
 VIEWS.forEach((v, i) => $('view').add(new Option(`${i + 1}  ${v.name}`, i)));
 const actions = {
   view(n) { at = typeof n === 'number' ? n : (at + 1) % VIEWS.length; view = VIEWS[at]; cockpit = !!view.inside; keep('view', view.id); showView(); lookX = lookY = 0; follow = car.a; },
@@ -84,7 +91,7 @@ const HINT = { drive: '<span class="mouse"><b>Arrow keys or WASD</b> to drive, <
 let hintOff = 0; const hint = (k) => { $('hint').innerHTML = HINT[k]; $('hint').classList.remove('gone'); clearTimeout(hintOff); hintOff = setTimeout(() => $('hint').classList.add('gone'), 9000); };
 function show(name) { menu.show(name); input.release(); dragging = false; sound.set(sound.on, name !== 'drive'); }
 $('view').addEventListener('change', (e) => { actions.view(+e.target.value); });
-for (const c of CARS) { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'car', value: c.id, checked: c === type }), s = document.createElement('i'), n = document.createElement('b'), i = document.createElement('small'); s.style.background = c.swatch; n.textContent = c.name; i.textContent = `${c.ps} PS, ${c.M.toLocaleString('en-IN')} kg`; l.append(r, s, n, i); $('cars').append(l); r.addEventListener('change', () => { useCar(c); car.reset(); showView(); }); }
+for (const c of CARS) { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'car', value: c.id, checked: c === type }), s = document.createElement('i'), n = document.createElement('b'), i = document.createElement('small'); s.style.background = c.swatch; n.textContent = c.name; i.textContent = `${c.ps} PS, ${c.M.toLocaleString('en-IN')} kg`; l.append(r, s, n, i); $('cars').append(l); r.addEventListener('change', async () => { await useCar(c); car.reset(); showView(); }); }
 for (const t of TIMES) { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'time', value: t.id, checked: t === time }), s = document.createElement('i'), n = document.createElement('b'), i = document.createElement('small'); s.style.background = t.swatch; n.textContent = t.name; i.textContent = t.note; l.append(r, s, n, i); $('times').append(l); r.addEventListener('change', () => useTime(t)); }
 $('sound').addEventListener('change', (e) => { sound.start(); actions.sound(e.target.value === 'on'); });
 for (const [id, f] of [['cam', () => actions.view()], ['stop', actions.pause]]) $(id).addEventListener('click', (e) => { e.currentTarget.blur(); f(); });
@@ -125,7 +132,7 @@ function place(dt) {
   if (cine) { // main menu: drifting slowly in front of the car
     const k = Math.sin(wind.value * .09), p = centre(car.s + 6.2 + k * .8), r = 2.5 + k * .4; camera.position.set(p.x + Math.cos(p.a) * r, p.y + 1.25 + k * .15, p.z + Math.sin(p.a) * r); const wide = innerWidth > 760 ? 1.15 : 0, c = centre(car.s - .5); camera.lookAt(c.x + Math.cos(c.a) * (-1.7 + wide), c.y + 1.25, c.z + Math.sin(c.a) * (-1.7 + wide)); camera.fov = 50 + tall;
   } else if (view.on) { // fixed to the car
-    model.group.updateMatrixWorld(true); eye.set(...model.eye(view.on, cockpit)).applyMatrix4(model.body.matrixWorld); camera.position.copy(eye);
+    model.group.updateMatrixWorld(true); eye.set(...model.eye(view.on, cockpit, view.id)).applyMatrix4(model.body.matrixWorld); camera.position.copy(eye);
     model.body.getWorldQuaternion(q); e.set(view.tilt + lookY, lookX + (view.yaw || 0) - (cockpit ? car.steer * .35 : 0), 0); camera.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(e)); camera.fov = view.fov + tall;
   } else { // following behind, held between the walls and above the ground
     follow += Math.atan2(Math.sin(car.a - follow), Math.cos(car.a - follow)) * Math.min(1, dt * view.lag); const a = follow - lookX - (view.turn || 0), D = view.back + (view.turn ? 0 : Math.abs(car.u) * .05);
@@ -155,4 +162,4 @@ try {
 } catch (err) { fail(err); }
 
 // Used by automated checks.
-window.__scene = { useTime(id) { useTime(timeById(id)); }, useCar(id) { useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, mirror, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };
+window.__scene = { useTime(id) { useTime(timeById(id)); }, async useCar(id) { await useCar(carById(id)); car.reset(); showView(); }, get model() { return model; }, renderer, scene, camera, car, post, mirror, stream, settle, travel, stats, actions, VIEWS, get quality() { return quality; }, setQuality(v) { choice = quality = v; apply(); }, look(x, y) { lookX = x; lookY = y; }, sim(sec, i) { for (let t = 0; t < sec; t += 1 / 60) { simulate(1 / 60, i || autopilot(car, 38)); place(1 / 60); } hud(); return settle(); } };

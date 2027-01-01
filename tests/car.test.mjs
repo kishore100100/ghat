@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CARS } from '../src/cars.js';
+import { CARS, FILE_CARS } from '../src/cars.js';
 import { Car, autopilot, finish } from '../src/car.js';
 import { centre, locate, place, ground, setRoute, bend, houses, flat, section, sides, START, S1 } from '../src/road.js';
 
@@ -35,7 +35,7 @@ test('landmarks and side roads leave the road clear', () => {
   assert.equal(houses.filter((b) => b.sign !== undefined).length, EXTRA.filter((q) => q[5] !== undefined).length + SIGNED.length);
 });
 
-for (const type of CARS) test(type.name + ' pulls away, climbs, stops and keeps its lane', () => {
+for (const type of [...CARS, ...FILE_CARS]) test(type.name + ' pulls away, climbs, stops and keeps its lane', () => {
   const straight = () => new Car(STRAIGHT, -1.7, type); let c = straight(), t = 0; while (c.kmh < 50 && t < 30) { run(c, DT, (c) => ({ ...autopilot(c, 60), throttle: 1, brake: 0 })); t += DT; } assert.ok(t > 2.8 && t < 10, 'took ' + t);
   const from = c.s; while (c.u > .05) run(c, DT, { brake: 1 }); assert.ok(c.s - from > 11 && c.s - from < 24, 'stopped in ' + (c.s - from));
   let U = 200; for (let s = 200; s < S1 - 500; s += 10) if (centre(s).g > centre(U).g) U = s; const up = new Car(U - 5, -1.7, type); run(up, 4, (c) => ({ ...autopilot(c, 30), throttle: 1, brake: 0 })); assert.ok(up.u > 2, 'climbed at ' + up.u);
